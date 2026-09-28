@@ -55,8 +55,10 @@ fi
 
 step "MinIO credentials"
 if [ -z "${MINIO_ACCESS_KEY:-}" ] || [ -z "${MINIO_SECRET_KEY:-}" ]; then
-    # shellcheck disable=SC1091
-    set -a; . /home/ubuntu/.minio.env; set +a
+    set -a
+    # shellcheck source=/dev/null
+    . /home/ubuntu/.minio.env
+    set +a
     MINIO_ACCESS_KEY="${MINIO_ROOT_USER:?MINIO_ROOT_USER missing from ~/.minio.env}"
     MINIO_SECRET_KEY="${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD missing from ~/.minio.env}"
 fi
@@ -110,15 +112,14 @@ sudo systemctl reload nginx
 if sudo test -d "/etc/letsencrypt/live/$DOMAIN"; then
     echo "    certificate already issued"
 else
-    sudo certbot --nginx -d "$DOMAIN"
+    sudo certbot --nginx --non-interactive --redirect -d "$DOMAIN"
 fi
 
 cat <<EOF
 
 Done. Remaining manual steps:
-  1. Create the app in the payment admin console with webhook URL
-     https://$DOMAIN/api/webhooks/payment, then put PAYMENT_API_KEY and
-     PAYMENT_WEBHOOK_SECRET in $ENV_FILE.
+  1. Register the app with the payment system (writes the keys into
+     $ENV_FILE): deploy/connect-payment.sh, see its header.
   2. Run the "Deploy" GitHub workflow (or push to main). It installs the
      systemd units and starts the services.
 EOF

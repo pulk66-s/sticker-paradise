@@ -76,10 +76,10 @@ Postgres is the host's own cluster.
 **One-time setup**
 1. Point a domain at the host.
 2. Run `deploy/bootstrap.sh` as described in its header. It creates the database, `~/.sticker-paradise.env`, the bucket and the nginx site with TLS.
-3. Create the app in the payment admin console and put its key and webhook secret in that env file.
+3. Run `deploy/connect-payment.sh` on the host. It registers the app with the payment system on the same host and writes its key and webhook secret into that env file.
 4. Add these GitHub secrets:
    - `DEPLOY_SSH_KEY`: a key that can log in as `ubuntu@148.113.46.233`.
-   - `GH_DEPS_SSH_KEY`: a key that can read `trust-env/trust` and `BH-World/{common,auth,user}`.
+   - `GH_DEPS_SSH_KEY`: read-only deploy keys for `trust-env/trust` and `BH-World/{common,auth,user}`, concatenated, each with its repo URL (`git@github.com:owner/repo.git`) as the key comment.
 
 Optionally, set the `TRUST_REF` variable to pin the Trust compiler; it defaults to `feat/app-platform`.
 

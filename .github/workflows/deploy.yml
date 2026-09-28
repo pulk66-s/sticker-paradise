@@ -7,8 +7,10 @@
 #
 # Secrets:
 #   DEPLOY_SSH_KEY   private key allowed to log in as ubuntu@148.113.46.233
-#   GH_DEPS_SSH_KEY  private key with read access to trust-env/trust and
-#                    BH-World/{common,auth,user} (e.g. a machine user's key)
+#   GH_DEPS_SSH_KEY  read-only deploy keys for trust-env/trust and
+#                    BH-World/{common,auth,user}, concatenated. Each key's
+#                    comment is its repo URL (git@github.com:owner/repo.git),
+#                    which is how the ssh-agent action picks the right one.
 # Variables (optional):
 #   TRUST_REF        Trust branch/tag/sha to compile with (default feat/app-platform)
 
@@ -38,18 +40,20 @@ jobs:
         with:
           path: app
 
-      - name: Checkout the Trust compiler
-        uses: actions/checkout@v4
-        with:
-          repository: trust-env/trust
-          ref: ${{ vars.TRUST_REF || 'feat/app-platform' }}
-          ssh-key: ${{ secrets.GH_DEPS_SSH_KEY }}
-          path: trust
-
-      - name: SSH agent for private cargo git dependencies
+      - name: SSH agent for the private repositories
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.GH_DEPS_SSH_KEY }}
+
+      - name: Checkout the Trust compiler
+        env:
+          TRUST_REF: ${{ vars.TRUST_REF || 'feat/app-platform' }}
+        run: |
+          git init -q trust
+          git -C trust remote add origin git@github.com:trust-env/trust.git
+          git -C trust fetch -q --depth 1 origin "$TRUST_REF"
+          git -C trust checkout -q FETCH_HEAD
+          echo "Trust $(git -C trust rev-parse --short HEAD) ($TRUST_REF)"
 
       - uses: dtolnay/rust-toolchain@stable
 
