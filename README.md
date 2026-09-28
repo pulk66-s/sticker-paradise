@@ -65,7 +65,7 @@ The order status then moves on in two ways:
 2. It uploads them to `~/sticker-paradise/releases/<sha>`.
 3. It runs `deploy/activate.sh` on the host. That script switches `current`, restarts `sticker-paradise-{api,auth}`, health-checks both and rolls back if either fails.
 
-On the host, nginx serves everything from one domain:
+Production runs at **http://148.113.46.233:8130**. On the host, nginx serves everything from that one address:
 - `/api` → API on :8120
 - `/auth` → auth service on :8121
 - `/stickers/` → the shared MinIO
@@ -74,8 +74,8 @@ On the host, nginx serves everything from one domain:
 Postgres is the host's own cluster.
 
 **One-time setup**
-1. Point a domain at the host.
-2. Run `deploy/bootstrap.sh` as described in its header. It creates the database, `~/.sticker-paradise.env`, the bucket and the nginx site with TLS.
+1. Pick the public URL: `http://<ip>:<port>` (nginx listens on that port, opened in ufw), or `https://<domain>` once the domain points at the host (certbot adds TLS).
+2. Run `deploy/bootstrap.sh` with `PUBLIC_URL=…` as described in its header. It creates the database, `~/.sticker-paradise.env`, the bucket and the nginx site.
 3. Run `deploy/connect-payment.sh` on the host. It registers the app with the payment system on the same host and writes its key and webhook secret into that env file.
 4. Add these GitHub secrets:
    - `DEPLOY_SSH_KEY`: a key that can log in as `ubuntu@148.113.46.233`.

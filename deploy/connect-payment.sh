@@ -4,14 +4,14 @@
 # secret into /home/ubuntu/.sticker-paradise.env. Run it on the host, after
 # deploy/bootstrap.sh:
 #
-#   ssh ubuntu@148.113.46.233 DOMAIN=stickers.example.com bash -s < deploy/connect-payment.sh
+#   ssh ubuntu@148.113.46.233 PUBLIC_URL=http://148.113.46.233:8130 bash -s < deploy/connect-payment.sh
 #
 # The secrets are shown once by the payment system and never printed here.
 # It refuses to run if the env file already has a real key; rotate it from
 # the admin console instead.
 set -euo pipefail
 
-: "${DOMAIN:?set DOMAIN, e.g. DOMAIN=stickers.example.com}"
+: "${PUBLIC_URL:?set PUBLIC_URL, e.g. PUBLIC_URL=http://148.113.46.233:8130}"
 ENV_FILE=/home/ubuntu/.sticker-paradise.env
 PAYMENT_ENV=/home/ubuntu/.payment.env
 
@@ -30,7 +30,7 @@ base="http://127.0.0.1:${PORT:?PORT missing from $PAYMENT_ENV}/api"
 login="$(jq -n --arg u "${ADMIN_USERNAME:?}" --arg p "${ADMIN_PASSWORD:?}" '{username: $u, password: $p}')"
 token="$(curl -fsS -H 'Content-Type: application/json' -d "$login" "$base/admin/login" | jq -r .token)"
 
-body="$(jq -n --arg url "https://$DOMAIN/api/webhooks/payment" '{name: "Sticker Paradise", webhook_url: $url}')"
+body="$(jq -n --arg url "${PUBLIC_URL%/}/api/webhooks/payment" '{name: "Sticker Paradise", webhook_url: $url}')"
 created="$(curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "$body" "$base/admin/apps")"
 
 api_key="$(jq -r .api_key <<<"$created")"
