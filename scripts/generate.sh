@@ -3,6 +3,9 @@
 #
 #   TRUST_DIR   checkout of the Trust compiler (default: ../trust)
 #
+# Extra arguments go to the API's `cargo build` (e.g. --release). A
+# CARGO_TARGET_DIR outside backend/out/ survives regeneration (CI uses one).
+#
 # backend/out/ is wiped and rewritten on every run — never edit it; edit
 # the .tr file, backend/logic/*.rs or backend/seed/*.sql instead.
 set -euo pipefail
@@ -11,7 +14,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TRUST_DIR="${TRUST_DIR:-$ROOT/../trust}"
 
 echo ">>> Building the Trust compiler ($TRUST_DIR)"
-if ! build_log="$(cargo build --quiet --manifest-path "$TRUST_DIR/Cargo.toml" --bin trust 2>&1)"; then
+if ! build_log="$(cargo build --quiet --manifest-path "$TRUST_DIR/Cargo.toml" --target-dir "$TRUST_DIR/target" --bin trust 2>&1)"; then
     echo "$build_log"
     exit 1
 fi

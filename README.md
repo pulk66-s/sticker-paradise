@@ -58,6 +58,31 @@ The order status then moves on in two ways:
 - **Webhook:** `POST /webhooks/payment` verifies the `X-Payment-Signature` HMAC and deduplicates deliveries. Register `https://<your api>/webhooks/payment` as the app's webhook URL.
 - **Polling:** the order page calls `POST /orders/:id/refresh`, which reads the purchase back from the payment system. This covers local development, where the deployed payment system can't reach `localhost`.
 
+## Deploy
+
+`.github/workflows/deploy.yml` deploys every push to `main` (or a manual run) to `ubuntu@148.113.46.233`. It works like this:
+1. It builds the API, the auth service and the frontend on GitHub's Ubuntu 24.04 runner. The host is too small to compile Rust.
+2. It uploads them to `~/sticker-paradise/releases/<sha>`.
+3. It runs `deploy/activate.sh` on the host. That script switches `current`, restarts `sticker-paradise-{api,auth}`, health-checks both and rolls back if either fails.
+
+On the host, nginx serves everything from one domain:
+- `/api` → API on :8120
+- `/auth` → auth service on :8121
+- `/stickers/` → the shared MinIO
+- everything else → the React build in `/var/www/sticker-paradise`
+
+Postgres is the host's own cluster.
+
+**One-time setup**
+1. Point a domain at the host.
+2. Run `deploy/bootstrap.sh` as described in its header. It creates the database, `~/.sticker-paradise.env`, the bucket and the nginx site with TLS.
+3. Create the app in the payment admin console and put its key and webhook secret in that env file.
+4. Add these GitHub secrets:
+   - `DEPLOY_SSH_KEY`: a key that can log in as `ubuntu@148.113.46.233`.
+   - `GH_DEPS_SSH_KEY`: a key that can read `trust-env/trust` and `BH-World/{common,auth,user}`.
+
+Optionally, set the `TRUST_REF` variable to pin the Trust compiler; it defaults to `feat/app-platform`.
+
 ## API
 
 Every list endpoint takes `?limit=&offset=`. `🔒` = needs `Authorization: Bearer <jwt>`. `admin` = needs the `catalog/write` permission.

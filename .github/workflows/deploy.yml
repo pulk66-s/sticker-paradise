@@ -1,0 +1,138 @@
+# Builds Sticker Paradise and deploys it to ubuntu@148.113.46.233.
+#
+# The host has ~2 GB of RAM and little free disk, so everything is compiled
+# here (on the same Ubuntu 24.04 as the host) and only the binaries and the
+# frontend build are shipped. The host must have been prepared once with
+# deploy/bootstrap.sh.
+#
+# Secrets:
+#   DEPLOY_SSH_KEY   private key allowed to log in as ubuntu@148.113.46.233
+#   GH_DEPS_SSH_KEY  private key with read access to trust-env/trust and
+#                    BH-World/{common,auth,user} (e.g. a machine user's key)
+# Variables (optional):
+#   TRUST_REF        Trust branch/tag/sha to compile with (default feat/app-platform)
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: 148.113.46.233
+  DEPLOY_USER: ubuntu
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout Sticker Paradise
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Checkout the Trust compiler
+        uses: actions/checkout@v4
+        with:
+          repository: trust-env/trust
+          ref: ${{ vars.TRUST_REF || 'feat/app-platform' }}
+          ssh-key: ${{ secrets.GH_DEPS_SSH_KEY }}
+          path: trust
+
+      - name: SSH agent for private cargo git dependencies
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.GH_DEPS_SSH_KEY }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            trust -> target
+            app/services/auth -> target
+          # Trust wipes backend/out/ on every generation, so the API is
+          # built into its own target dir, cached as a plain directory.
+          cache-directories: target-api
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+
+      - name: Generate and build the API
+        env:
+          TRUST_DIR: ${{ github.workspace }}/trust
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target-api
+        # No --locked: backend/out/Cargo.lock is generated, not committed.
+        run: app/scripts/generate.sh --release
+
+      - name: Build the auth service
+        run: cargo build --release --locked --manifest-path app/services/auth/Cargo.toml
+
+      - name: Build the frontend
+        working-directory: app/frontend
+        env:
+          # Same origin as the app: nginx serves the bucket under /stickers/.
+          VITE_ASSET_BASE_URL: /stickers
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package the release
+        run: |
+          mkdir -p release/web release/deploy
+          cp target-api/release/api release/
+          cp app/services/auth/target/release/sticker-paradise-auth release/
+          cp -r app/frontend/dist/. release/web/
+          cp app/deploy/activate.sh app/deploy/*.service release/deploy/
+          tar -C release -czf release.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release.tar.gz
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/known_hosts
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          install -m 644 deploy/known_hosts ~/.ssh/known_hosts
+          install -m 600 /dev/null ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Upload the release
+        run: |
+          ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -e; d=~/sticker-paradise/releases/$GITHUB_SHA; rm -rf \$d; mkdir -p \$d; tar -xzf - -C \$d" \
+            < release.tar.gz
+
+      - name: Activate
+        run: |
+          ssh -i ~/.ssh/id_deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash ~/sticker-paradise/releases/$GITHUB_SHA/deploy/activate.sh $GITHUB_SHA"
