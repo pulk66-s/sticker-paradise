@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" shape-rendering="crispEdges">
+  <path d="M30 40h60v20h20v-20h60v80h-20v20h-20v20h-20v20h-20v-20h-20v-20h-20v-20h-20z" fill="#fff" transform="translate(-10 -10) scale(1.1)"/>
+  <g fill="#ff3d6e">
+    <rect x="40" y="50" width="40" height="20"/><rect x="120" y="50" width="40" height="20"/>
+    <rect x="30" y="70" width="140" height="40"/><rect x="40" y="110" width="120" height="20"/>
+    <rect x="60" y="130" width="80" height="20"/><rect x="80" y="150" width="40" height="20"/>
+  </g>
+  <rect x="50" y="70" width="20" height="20" fill="#fff" opacity=".6"/>
+</svg>

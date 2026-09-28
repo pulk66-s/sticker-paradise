@@ -1,0 +1,533 @@
+type Sticker {
+    id: Int,
+    creator_id: Int,
+    title: String,
+    description: String,
+    image_key: String,
+    visibility: String,
+    base_price: Decimal,
+    created_at: DateTime
+}
+
+type Size {
+    id: Int,
+    label: String,
+    width_mm: Int,
+    height_mm: Int,
+    price: Decimal
+}
+
+type Material {
+    id: Int,
+    label: String,
+    surcharge: Decimal
+}
+
+type CartItem {
+    id: Int,
+    user_id: Int,
+    sticker_id: Int,
+    size_id: Int,
+    material_id: Int,
+    quantity: Int
+}
+
+type Order {
+    id: Int,
+    user_id: Int,
+    status: String,
+    total: Decimal,
+    currency: String,
+    purchase_id: Option<String>,
+    checkout_url: Option<String>,
+    created_at: DateTime
+}
+
+type OrderItem {
+    id: Int,
+    order_id: Int,
+    user_id: Int,
+    sticker_id: Int,
+    title: String,
+    image_key: String,
+    size_label: String,
+    material_label: String,
+    quantity: Int,
+    unit_price: Decimal
+}
+
+type WebhookEvent {
+    id: Int,
+    delivery_id: String,
+    event_type: String,
+    received_at: DateTime
+}
+
+type Permission {
+    id: Int,
+    user_id: Int,
+    target: String,
+    action: String
+}
+
+type StickerLookup {
+    id: Int
+}
+
+type OrderLookup {
+    id: Int
+}
+
+type UploadRequest {
+    content_type: String
+}
+
+type UploadTicket {
+    key: String,
+    upload_url: String
+}
+
+type CreateStickerRequest {
+    title: String,
+    description: String,
+    image_key: String,
+    visibility: String
+}
+
+type AdminStickerRequest {
+    title: String,
+    description: String,
+    image_key: String,
+    visibility: String,
+    base_price: Decimal
+}
+
+type AddCartItemRequest {
+    sticker_id: Int,
+    size_id: Int,
+    material_id: Int,
+    quantity: Int
+}
+
+type CheckoutRequest {
+    currency: String
+}
+
+type CheckoutResponse {
+    order_id: Int,
+    checkout_url: String
+}
+
+type WebhookAck {
+    accepted: Bool
+}
+
+infra StickerInfra {
+    storage {
+        psql {
+            entity: Sticker
+            seed: "./seed/stickers.sql"
+        }
+    }
+}
+
+infra SizeInfra {
+    storage {
+        psql {
+            entity: Size
+            seed: "./seed/sizes.sql"
+        }
+    }
+}
+
+infra MaterialInfra {
+    storage {
+        psql {
+            entity: Material
+            seed: "./seed/materials.sql"
+        }
+    }
+}
+
+infra CartInfra {
+    storage {
+        psql {
+            entity: CartItem
+        }
+    }
+}
+
+infra OrderInfra {
+    storage {
+        psql {
+            entity: Order
+        }
+    }
+}
+
+infra OrderItemInfra {
+    storage {
+        psql {
+            entity: OrderItem
+        }
+    }
+}
+
+infra WebhookEventInfra {
+    storage {
+        psql {
+            entity: WebhookEvent
+        }
+    }
+}
+
+infra PermissionInfra {
+    storage {
+        psql {
+            entity: Permission
+            seed: "./seed/permissions.sql"
+        }
+    }
+}
+
+infra MediaInfra {
+    storage {
+        s3 {
+            bucket: "stickers"
+            entity: Sticker
+        }
+    }
+}
+
+infra PaymentApi {
+    http_client {
+        base_url: "${PAYMENT_API_URL}"
+        headers {
+            "X-API-Key": "${PAYMENT_API_KEY}"
+        }
+    }
+}
+
+use_case ListCatalogStickersUseCase {
+    call: StickerInfra.list
+    filters {
+        visibility: "catalog"
+    }
+}
+
+use_case ListCommunityStickersUseCase {
+    call: StickerInfra.list
+    filters {
+        visibility: "community"
+    }
+}
+
+use_case GetStickerUseCase {
+    input: StickerLookup
+    output: Sticker
+    code {
+        file: "./logic/get_sticker.rs"
+        infra: StickerInfra
+    }
+}
+
+use_case ListSizesUseCase {
+    call: SizeInfra.list
+}
+
+use_case ListMaterialsUseCase {
+    call: MaterialInfra.list
+}
+
+use_case RequestStickerUploadUseCase {
+    input: UploadRequest
+    output: UploadTicket
+    code {
+        file: "./logic/request_upload.rs"
+        infra: MediaInfra
+        errors { UnsupportedImage }
+    }
+}
+
+use_case CreateStickerUseCase {
+    input: CreateStickerRequest
+    output: Sticker
+    code {
+        file: "./logic/create_sticker.rs"
+        infra: StickerInfra
+        errors { InvalidSticker }
+    }
+}
+
+use_case ListMyStickersUseCase {
+    call: StickerInfra.list
+    owner: creator_id
+}
+
+use_case GetMyStickerUseCase {
+    call: StickerInfra.find_one
+    owner: creator_id
+}
+
+use_case DeleteMyStickerUseCase {
+    call: StickerInfra.delete
+    owner: creator_id
+}
+
+use_case AddCartItemUseCase {
+    input: AddCartItemRequest
+    output: CartItem
+    call: CartInfra.save_one
+    owner: user_id
+}
+
+use_case ListCartUseCase {
+    call: CartInfra.list
+    owner: user_id
+}
+
+use_case UpdateCartItemUseCase {
+    call: CartInfra.update_one
+    owner: user_id
+}
+
+use_case RemoveCartItemUseCase {
+    call: CartInfra.delete
+    owner: user_id
+}
+
+use_case CheckoutUseCase {
+    input: CheckoutRequest
+    output: CheckoutResponse
+    code {
+        file: "./logic/checkout.rs"
+        infra: CartInfra
+        infra: StickerInfra
+        infra: SizeInfra
+        infra: MaterialInfra
+        infra: OrderInfra
+        infra: OrderItemInfra
+        infra: PaymentApi
+        errors { EmptyCart InvalidCart PaymentUnavailable }
+    }
+}
+
+use_case ListMyOrdersUseCase {
+    call: OrderInfra.list
+    owner: user_id
+}
+
+use_case GetMyOrderUseCase {
+    call: OrderInfra.find_one
+    owner: user_id
+}
+
+use_case ListMyOrderItemsUseCase {
+    call: OrderItemInfra.list
+    owner: user_id
+    filters {
+        order_id: input.order_id
+    }
+}
+
+use_case RefreshOrderPaymentUseCase {
+    input: OrderLookup
+    output: Order
+    code {
+        file: "./logic/refresh_order_payment.rs"
+        infra: OrderInfra
+        infra: PaymentApi
+        errors { PaymentUnavailable }
+    }
+}
+
+use_case PaymentWebhookUseCase {
+    input: RawRequest
+    output: WebhookAck
+    code {
+        file: "./logic/payment_webhook.rs"
+        infra: OrderInfra
+        infra: WebhookEventInfra
+        errors { InvalidSignature }
+        deps { hmac: "0.12" sha2: "0.10" hex: "0.4" }
+    }
+}
+
+use_case AdminCreateStickerUseCase {
+    input: AdminStickerRequest
+    output: Sticker
+    call: StickerInfra.save_one
+    owner: creator_id
+}
+
+use_case AdminDeleteStickerUseCase {
+    call: StickerInfra.delete
+}
+
+use_case AdminCreateSizeUseCase {
+    call: SizeInfra.save_one
+}
+
+use_case AdminDeleteSizeUseCase {
+    call: SizeInfra.delete
+}
+
+use_case AdminCreateMaterialUseCase {
+    call: MaterialInfra.save_one
+}
+
+use_case AdminDeleteMaterialUseCase {
+    call: MaterialInfra.delete
+}
+
+adapter HttpApi {
+    http {
+        on: "${API_HOST}:${API_PORT}"
+        cors: "${CORS_ORIGINS}"
+        routes {
+            GET "/stickers" {
+                use_case: ListCatalogStickersUseCase
+            }
+            GET "/stickers/community" {
+                use_case: ListCommunityStickersUseCase
+            }
+            GET "/stickers/:id" {
+                use_case: GetStickerUseCase
+            }
+            GET "/sizes" {
+                use_case: ListSizesUseCase
+            }
+            GET "/materials" {
+                use_case: ListMaterialsUseCase
+            }
+            POST "/uploads/sticker" {
+                use_case: RequestStickerUploadUseCase
+                auth: required
+                status {
+                    UnsupportedImage -> 400
+                }
+            }
+            POST "/stickers" {
+                use_case: CreateStickerUseCase
+                auth: required
+                status {
+                    InvalidSticker -> 400
+                }
+            }
+            GET "/me/stickers" {
+                use_case: ListMyStickersUseCase
+                auth: required
+            }
+            GET "/me/stickers/:id" {
+                use_case: GetMyStickerUseCase
+                auth: required
+            }
+            DELETE "/me/stickers/:id" {
+                use_case: DeleteMyStickerUseCase
+                auth: required
+            }
+            GET "/cart" {
+                use_case: ListCartUseCase
+                auth: required
+            }
+            POST "/cart/items" {
+                use_case: AddCartItemUseCase
+                auth: required
+            }
+            PUT "/cart/items/:id" {
+                use_case: UpdateCartItemUseCase
+                auth: required
+            }
+            DELETE "/cart/items/:id" {
+                use_case: RemoveCartItemUseCase
+                auth: required
+            }
+            POST "/checkout" {
+                use_case: CheckoutUseCase
+                auth: required
+                status {
+                    EmptyCart -> 409
+                    InvalidCart -> 409
+                    PaymentUnavailable -> 502
+                }
+            }
+            GET "/orders" {
+                use_case: ListMyOrdersUseCase
+                auth: required
+            }
+            GET "/orders/:id" {
+                use_case: GetMyOrderUseCase
+                auth: required
+            }
+            GET "/orders/:order_id/items" {
+                use_case: ListMyOrderItemsUseCase
+                auth: required
+            }
+            POST "/orders/:id/refresh" {
+                use_case: RefreshOrderPaymentUseCase
+                auth: required
+                status {
+                    PaymentUnavailable -> 502
+                }
+            }
+            POST "/webhooks/payment" {
+                use_case: PaymentWebhookUseCase
+                status {
+                    InvalidSignature -> 401
+                }
+            }
+            POST "/admin/stickers" {
+                use_case: AdminCreateStickerUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+            DELETE "/admin/stickers/:id" {
+                use_case: AdminDeleteStickerUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+            POST "/admin/sizes" {
+                use_case: AdminCreateSizeUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+            DELETE "/admin/sizes/:id" {
+                use_case: AdminDeleteSizeUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+            POST "/admin/materials" {
+                use_case: AdminCreateMaterialUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+            DELETE "/admin/materials/:id" {
+                use_case: AdminDeleteMaterialUseCase
+                auth {
+                    infra: PermissionInfra
+                    target: "catalog"
+                    action: "write"
+                }
+            }
+        }
+    }
+}
+
+app Api: run {
+    HttpApi
+}
